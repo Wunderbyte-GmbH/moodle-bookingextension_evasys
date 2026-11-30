@@ -218,6 +218,24 @@ class evasys extends bookingextension implements bookingextension_interface {
             'moodle/site:config',
             $this->is_enabled() === false
         );
+
+        // The navigation tree is built on every admin page and needs the page only. The settings, with
+        // their config, database and EvaSys work, are built for the full tree alone.
+        if ($adminroot->fulltree) {
+            $this->add_settings($evasyssettings);
+        }
+        $adminroot->add('modbookingfolder', $evasyssettings);
+    }
+
+    /**
+     * Adds the settings to the settings page of the plugin.
+     *
+     * @param admin_settingpage $evasyssettings
+     * @return void
+     */
+    private function add_settings(admin_settingpage $evasyssettings): void {
+        global $DB;
+
         $evasyssettings->add(
             new admin_setting_heading(
                 'evasyssettings',
@@ -391,6 +409,5 @@ class evasys extends bookingextension implements bookingextension_interface {
                 )
             )
         );
-        $adminroot->add('modbookingfolder', $evasyssettings);
     }
 }

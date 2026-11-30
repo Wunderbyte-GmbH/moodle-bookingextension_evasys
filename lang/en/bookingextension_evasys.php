@@ -22,6 +22,7 @@
  * @author      Bernhard Fischer-Sengseis
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+$string['cachedef_evasysforms'] = 'Forms of EvaSys';
 $string['closesurvey'] = 'bookingextension_evays: close survey for data collection (adhoc task)';
 $string['conditionselectorganizersinbo_desc'] = 'Select Additional report recipients from a Bookingoption';
 $string['confirmdelete'] = 'Confirm deletion';

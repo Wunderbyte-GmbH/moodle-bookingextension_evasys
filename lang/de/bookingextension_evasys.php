@@ -23,6 +23,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+$string['cachedef_evasysforms'] = 'Formulare von EvaSys';
 $string['closesurvey'] = 'bookingextension_evays: close survey for data collection (adhoc task)';
 $string['conditionselectorganizersinbo_desc'] = 'Wählen Sie zusätzliche Berichtsempfänger:innen aus einer Buchungsoption aus.';
 $string['confirmdelete'] = 'Löschen bestätigen';
