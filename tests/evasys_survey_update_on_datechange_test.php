@@ -207,6 +207,96 @@ final class evasys_survey_update_on_datechange_test extends advanced_testcase {
     }
 
     /**
+     * Returns the start date EvaSys shows in the evaluation report (custom field 3) of the only course in the mock EvaSys.
+     *
+     * @return string
+     */
+    private function get_startdate_in_evasys(): string {
+        $courses = evasys_soap_service_mock::get_courses();
+        $this->assertCount(1, $courses);
+        $customfields = json_decode(reset($courses)['m_sCustomFieldsJSON'], true);
+        $this->assertArrayHasKey('3', $customfields);
+        return $customfields['3'];
+    }
+
+    /**
+     * The start date of the option is sent to EvaSys with the course and shown in the evaluation report.
+     * When the date of the option changes, the course in EvaSys has to carry the new start date.
+     *
+     * @covers \bookingextension_evasys\option\fields\evasys::changes_collected_action
+     * @covers \bookingextension_evasys\local\evasys_handler::aggregate_data_for_course_save
+     * @return void
+     */
+    public function test_date_change_sends_new_startdate_to_evasys(): void {
+        global $DB;
+        $this->preventResetByRollback();
+        $basetime = time_mock::get_mock_time() ?: time();
+        $start = $basetime + (2 * DAYSECS);
+        $end = $basetime + (3 * DAYSECS);
+        [$booking, $option, $teacher] = $this->create_option_setup($start, $end);
+
+        // Attach the survey.
+        $this->submit_option_form($booking, $option, $teacher, $start, $end);
+        $this->run_tasks();
+        $this->assertEquals(date('d.m.Y', $start), $this->get_startdate_in_evasys());
+
+        // The whole date is moved by a week.
+        $newstart = $start + WEEKSECS;
+        $newend = $end + WEEKSECS;
+        $this->submit_option_form($booking, $option, $teacher, $newstart, $newend);
+        $this->run_tasks();
+        $this->assertEquals($newstart, (int) $DB->get_field('booking_options', 'coursestarttime', ['id' => $option->id]));
+        $this->assertEquals(date('d.m.Y', $newstart), $this->get_startdate_in_evasys());
+
+        // Only the start is moved, the end and with it the evaluation window stay.
+        $earlierstart = $newstart - (3 * DAYSECS);
+        $this->submit_option_form($booking, $option, $teacher, $earlierstart, $newend);
+        $this->run_tasks();
+        $this->assertEquals($earlierstart, (int) $DB->get_field('booking_options', 'coursestarttime', ['id' => $option->id]));
+        $this->assertEquals(date('d.m.Y', $earlierstart), $this->get_startdate_in_evasys());
+    }
+
+    /**
+     * A cron process which has seen the option before the date change keeps its own copy of the option settings.
+     * The save in the web request does not reach that copy, so the task must not build the course from it.
+     *
+     * @covers \bookingextension_evasys\task\evasys_send_to_api::execute
+     * @covers \bookingextension_evasys\local\evasys_handler::aggregate_data_for_course_save
+     * @return void
+     */
+    public function test_date_change_sends_new_startdate_from_long_running_cron(): void {
+        $this->preventResetByRollback();
+        $basetime = time_mock::get_mock_time() ?: time();
+        $start = $basetime + (2 * DAYSECS);
+        $end = $basetime + (3 * DAYSECS);
+        [$booking, $option, $teacher] = $this->create_option_setup($start, $end);
+
+        // Attach the survey.
+        $this->submit_option_form($booking, $option, $teacher, $start, $end);
+        $this->run_tasks();
+        $this->assertEquals(date('d.m.Y', $start), $this->get_startdate_in_evasys());
+
+        // This is what the cron process remembers of the option.
+        $cache = \cache::make('mod_booking', 'bookingoptionsettings');
+        $staledata = $cache->get($option->id);
+        $this->assertNotEmpty($staledata);
+        $this->assertEquals($start, (int) $staledata->coursestarttime);
+
+        // The date is moved by a week in the web request.
+        $newstart = $start + WEEKSECS;
+        $this->submit_option_form($booking, $option, $teacher, $newstart, $end + WEEKSECS);
+
+        // The cron process did not notice: its cache and its singleton still hold the option with the old date.
+        $cache->set($option->id, $staledata);
+        singleton_service::destroy_booking_option_singleton($option->id);
+        $stalesettings = singleton_service::get_instance_of_booking_option_settings($option->id);
+        $this->assertEquals($start, (int) $stalesettings->coursestarttime);
+
+        $this->run_tasks();
+        $this->assertEquals(date('d.m.Y', $newstart), $this->get_startdate_in_evasys());
+    }
+
+    /**
      * Moving the date of an option with a survey which has not started yet replaces survey and course
      * and schedules the opening and closing of the new survey for the new evaluation window.
      *

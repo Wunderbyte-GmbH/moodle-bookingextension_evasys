@@ -28,6 +28,7 @@ namespace bookingextension_evasys\task;
 use bookingextension_evasys\local\evasys_handler;
 use mod_booking\booking_option;
 use mod_booking\option\fields\courseid;
+use mod_booking\singleton_service;
 
 
 defined('MOODLE_INTERNAL') || die();
@@ -111,6 +112,12 @@ class evasys_send_to_api extends \core\task\adhoc_task {
                     mtrace($this->get_name() . ': Skipping task - option is a self-learning course.');
                     return;
                 }
+                // A cron process which has seen the option before keeps its own copy of the option settings.
+                // A save in a web request does not reach this copy, so we drop it here.
+                // Otherwise the course in EvaSys is built with the old start date and the old custom fields.
+                \cache::make('mod_booking', 'bookingoptionsettings')->delete($newoption->id);
+                singleton_service::destroy_booking_option_singleton($newoption->id);
+                $categoryid = $this->get_categoryid((int) $newoption->id, (int) $taskdata->courseid);
                 $evasys = new evasys_handler();
                 $lockfactory = \core\lock\lock_config::get_lock_factory('bookingextension_evasys');
                 $createcourse = empty($data->evasys_courseidexternal) && !empty($data->evasys_form);
