@@ -296,6 +296,35 @@ final class evasys_course_consistency_test extends advanced_testcase {
     }
 
     /**
+     * The course category sent to EvaSys is the one of the course of the booking instance.
+     * It must not depend on the course of the page the option was saved on: a save in cron
+     * (bulk operations) or on a site page would send the top category otherwise.
+     *
+     * @covers \bookingextension_evasys\task\evasys_send_to_api::execute
+     * @return void
+     */
+    public function test_category_comes_from_booking_instance(): void {
+        global $COURSE, $SITE;
+        $this->preventResetByRollback();
+        [$course, $booking, $option, $teacher] = $this->create_option_setup();
+        $category = \core_course_category::get((int) $course->category);
+        $this->assertNotEmpty($category->id);
+
+        // The option is saved outside of the course of the booking instance.
+        $COURSE = $SITE;
+        $this->submit_option_form($option, $booking, $teacher);
+        ob_start();
+        $this->runAdhocTasks();
+        ob_end_clean();
+
+        $courses = evasys_soap_service_mock::get_courses();
+        $this->assertCount(1, $courses);
+        $customfields = json_decode(reset($courses)['m_sCustomFieldsJSON'], true);
+        $this->assertEquals($category->id, $customfields['1']);
+        $this->assertEquals($category->get_formatted_name(), $customfields['2']);
+    }
+
+    /**
      * If the old course can not be deleted in EvaSys, no new course and no new survey are created.
      *
      * @covers \bookingextension_evasys\local\evasys_handler::update_survey

@@ -52,6 +52,25 @@ class evasys_send_to_api extends \core\task\adhoc_task {
     }
 
     /**
+     * Returns the id of the category of the course the booking instance of the option is in.
+     * The course of the page the option was saved on is not reliable: for a save in cron
+     * or on a site page it is the site course, which has no category.
+     *
+     * @param int $optionid
+     * @param int $fallback category id from the task data, used if the option has no booking instance (template)
+     *
+     * @return int
+     */
+    private function get_categoryid(int $optionid, int $fallback): int {
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if (empty($settings->cmid)) {
+            return $fallback;
+        }
+        [$course] = get_course_and_cm_from_cmid($settings->cmid, 'booking');
+        return (int) $course->category;
+    }
+
+    /**
      * Execution function.
      *
      * {@inheritdoc}
@@ -150,7 +169,7 @@ class evasys_send_to_api extends \core\task\adhoc_task {
                             $data->evasys_courseidinternal = $current->courseidinternal;
                             $data->evasys_courseidexternal = $current->courseidexternal;
                         } else {
-                            $course = $evasys->create_course($data, $newoption, $taskdata->courseid);
+                            $course = $evasys->create_course($data, $newoption, $categoryid);
                             if (empty($course)) {
                                 mtrace($this->get_name() . ': On course creation there was no connection to EvaSys');
                                 return;
@@ -222,7 +241,7 @@ class evasys_send_to_api extends \core\task\adhoc_task {
                             );
                         }
                         try {
-                            $newsurvey = $evasys->update_survey($data, $newoption, $taskdata->courseid);
+                            $newsurvey = $evasys->update_survey($data, $newoption, $categoryid);
                         } finally {
                             $lock->release();
                         }
@@ -245,7 +264,7 @@ class evasys_send_to_api extends \core\task\adhoc_task {
                         }
                     }
                     if ($updatecourse) {
-                        $evasys->update_course($data, $newoption, $data->evasys_booking_id, $taskdata->courseid);
+                        $evasys->update_course($data, $newoption, $data->evasys_booking_id, $categoryid);
                     }
                 }
                 if ($changetasks && !$updatesurvey && !empty($data->evasys_courseidexternal)) {
