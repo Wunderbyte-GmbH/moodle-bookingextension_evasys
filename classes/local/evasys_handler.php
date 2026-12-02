@@ -34,6 +34,7 @@ use context_module;
 use core_course_category;
 use mod_booking\singleton_service;
 use stdClass;
+
 defined('MOODLE_INTERNAL') || die();
 require_once($CFG->dirroot . '/user/lib.php');
 require_once($CFG->dirroot . "/user/profile/lib.php");

@@ -26,6 +26,7 @@
 namespace bookingextension_evasys\local;
 
 use stdClass;
+
 defined('MOODLE_INTERNAL') || die();
 require_once($CFG->dirroot . '/user/lib.php');
 

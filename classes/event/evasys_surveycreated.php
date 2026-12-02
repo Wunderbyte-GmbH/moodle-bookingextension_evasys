@@ -26,7 +26,6 @@ namespace bookingextension_evasys\event;
 
 use stdClass;
 
-
 /**
  * The evasys_surveycreated event class.
  * @package bookingextension_evasys

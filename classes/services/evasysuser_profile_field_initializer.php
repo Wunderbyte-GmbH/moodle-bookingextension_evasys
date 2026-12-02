@@ -25,7 +25,6 @@
 
 namespace bookingextension_evasys\services;
 
-
 /**
  * Service to ensure required custom user profile fields exist.
  */

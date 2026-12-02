@@ -19,7 +19,6 @@ namespace bookingextension_evasys;
 use bookingextension_evasys\local\evasys_handler;
 use mod_booking\singleton_service;
 
-
 /**
  * Event observers.
  *

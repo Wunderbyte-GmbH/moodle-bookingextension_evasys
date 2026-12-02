@@ -29,7 +29,6 @@ use bookingextension_evasys\local\evasys_handler;
 use mod_booking\booking_option;
 use mod_booking\singleton_service;
 
-
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
