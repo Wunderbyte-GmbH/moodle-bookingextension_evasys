@@ -64,6 +64,41 @@ class evasys_soap_service_mock {
     /** @var bool If true, DeleteCourse fails like it does on a SOAP fault. */
     private static bool $faildeletecourse = false;
 
+    /** @var bool If true, SaveTasks creates no report task, also for an existing survey. */
+    private static bool $failsavetasks = false;
+
+    /** @var bool If true, the last survey call failed because the mock EvaSys does not know the survey. */
+    private bool $surveynotfound = false;
+
+    /**
+     * Lets SaveTasks create no report task (or create one again).
+     *
+     * @param bool $fail
+     * @return void
+     */
+    public static function set_fail_save_tasks(bool $fail): void {
+        self::$failsavetasks = $fail;
+    }
+
+    /**
+     * Removes a survey from the mock EvaSys, like a deletion directly in EvaSys.
+     *
+     * @param int $surveyid
+     * @return void
+     */
+    public static function remove_survey(int $surveyid): void {
+        unset(self::$surveys[$surveyid]);
+    }
+
+    /**
+     * Tells if the last survey call failed because the mock EvaSys does not know the survey.
+     *
+     * @return bool
+     */
+    public function is_survey_not_found(): bool {
+        return $this->surveynotfound;
+    }
+
     /**
      * Lets DeleteCourse fail (or succeed again).
      *
@@ -120,6 +155,7 @@ class evasys_soap_service_mock {
         self::$courses = [];
         self::$calls = [];
         self::$faildeletecourse = false;
+        self::$failsavetasks = false;
         self::$nextuserid = 1000;
         self::$nextcourseid = 2000;
         self::$nextsurveyid = 3000;
@@ -370,6 +406,12 @@ class evasys_soap_service_mock {
         $this->assert_int($args['SurveyId'], 'DeleteSurvey.SurveyId');
         $this->assert_bool($args['IgnoreTwoStepDelete'], 'DeleteSurvey.IgnoreTwoStepDelete');
 
+        // EvaSys answers with the fault ERR_201 if it does not know the survey id.
+        $this->surveynotfound = !isset(self::$surveys[$args['SurveyId']]);
+        if ($this->surveynotfound) {
+            $this->record_call('DeleteSurvey', $args, null);
+            return false;
+        }
         unset(self::$surveys[$args['SurveyId']]);
         $this->record_call('DeleteSurvey', $args, ['DeleteSurveyResult' => true]);
         return true;
@@ -400,6 +442,12 @@ class evasys_soap_service_mock {
         $this->assert_int($args['nSurveyId'], 'CloseSurvey.nSurveyId');
         $this->assert_bool($args['bSendReportToInstructor'], 'CloseSurvey.bSendReportToInstructor');
 
+        // EvaSys answers with the fault ERR_201 if it does not know the survey id.
+        $this->surveynotfound = !isset(self::$surveys[$args['nSurveyId']]);
+        if ($this->surveynotfound) {
+            $this->record_call('CloseSurvey', $args, null);
+            return false;
+        }
         $this->record_call('CloseSurvey', $args, ['CloseSurveyResult' => true]);
         return true;
     }
@@ -485,9 +533,10 @@ class evasys_soap_service_mock {
             $this->assert_int($value, 'SaveTasks.Recipients.Placeholder[' . $index . ']');
         }
 
+        $this->surveynotfound = false;
         $response = (object) ['m_bSaved' => true, 'm_nTaskCount' => 1];
         // Only a survey that still exists gets a report task with an id.
-        if (isset(self::$surveys[$task['SurveyId']])) {
+        if (isset(self::$surveys[$task['SurveyId']]) && !self::$failsavetasks) {
             $response->TaskList = (object) [
                 'SendResultsToInstructorsTask' => (object) ['TaskId' => self::$nexttaskid++],
             ];
@@ -519,6 +568,7 @@ class evasys_soap_service_mock {
      * @return object
      */
     public function execute_task(int $taskid) {
+        $this->surveynotfound = false;
         $response = (object) ['TaskId' => $taskid];
         $this->record_call('ExecuteTask', ['TaskId' => $taskid], $response);
         return $response;

@@ -202,6 +202,10 @@ final class evasys_survey_period_test extends advanced_testcase {
 
         $form->method('get_data')->willReturn($postdata);
         $form->method('get_context_for_dynamic_submission')->willReturn($context);
+        // The constructor is disabled, so the form does not know the cmid it is submitted with.
+        // Without it, the option would be saved in the system context instead of the module context.
+        $ajaxformdata = new \ReflectionProperty(\moodleform::class, '_ajaxformdata');
+        $ajaxformdata->setValue($form, ['cmid' => $context->instanceid]);
         $form->process_dynamic_submission();
     }
 

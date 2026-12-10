@@ -168,6 +168,10 @@ final class evasys_course_consistency_test extends advanced_testcase {
 
         $form->method('get_data')->willReturn($postdata);
         $form->method('get_context_for_dynamic_submission')->willReturn($context);
+        // The constructor is disabled, so the form does not know the cmid it is submitted with.
+        // Without it, the option would be saved in the system context instead of the module context.
+        $ajaxformdata = new \ReflectionProperty(\moodleform::class, '_ajaxformdata');
+        $ajaxformdata->setValue($form, ['cmid' => $context->instanceid]);
         $form->process_dynamic_submission();
     }
 
@@ -353,11 +357,17 @@ final class evasys_course_consistency_test extends advanced_testcase {
             $this->teacher_changes([$teacher->id], [$teacher->id, $teacher2->id]),
             (int) $course->category
         );
+        // The task fails, so it runs again later and continues with the deletion of the course.
         ob_start();
-        $task->execute();
-        $output = ob_get_clean();
+        try {
+            $task->execute();
+            $this->fail('The task has to fail if the course could not be deleted.');
+        } catch (\moodle_exception $e) {
+            $this->assertStringContainsString('could not be deleted', $e->getMessage());
+        } finally {
+            ob_end_clean();
+        }
 
-        $this->assertStringContainsString('could not be deleted', $output);
         $calls = evasys_soap_service_mock::get_calls();
         $this->assertContains('DeleteCourse', $calls);
         $this->assertNotContains('InsertCourse', $calls);

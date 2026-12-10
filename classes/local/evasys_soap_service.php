@@ -36,6 +36,20 @@ use context_system;
  */
 class evasys_soap_service extends SoapClient {
     /**
+     * Error code of EvaSys for a survey id it does not know.
+     *
+     * @var string
+     */
+    public const ERROR_SURVEY_NOT_FOUND = 'ERR_201';
+
+    /**
+     * The fault of the last survey call, null if it did not fail.
+     *
+     * @var SoapFault|null
+     */
+    private ?SoapFault $lastfault = null;
+
+    /**
      * URL of the Endpoint.
      *
      * @var string
@@ -103,7 +117,26 @@ class evasys_soap_service extends SoapClient {
      * @return void
      */
     private function trace_soap_fault(string $operation, SoapFault $exception): void {
+        $this->lastfault = $exception;
         mtrace('EvaSys SOAP fault in ' . $operation . ': ' . json_encode($exception));
+    }
+
+    /**
+     * Tells if the last survey call failed because EvaSys does not know the survey.
+     *
+     * Refers to the last call of close_survey, delete_survey, send_report or execute_task.
+     *
+     * @return bool
+     */
+    public function is_survey_not_found(): bool {
+        if (empty($this->lastfault)) {
+            return false;
+        }
+        $messages = [
+            (string) ($this->lastfault->faultstring ?? ''),
+            (string) ($this->lastfault->detail->tSoapfault->sErrorMessage ?? ''),
+        ];
+        return in_array(self::ERROR_SURVEY_NOT_FOUND, $messages, true);
     }
 
     /**
@@ -309,6 +342,7 @@ class evasys_soap_service extends SoapClient {
      *
      */
     public function delete_survey(array $args) {
+        $this->lastfault = null;
         try {
             $response = $this->__soapCall('DeleteSurvey', $args);
             return $response;
@@ -344,6 +378,7 @@ class evasys_soap_service extends SoapClient {
      *
      */
     public function close_survey(array $args) {
+        $this->lastfault = null;
         try {
             $response = $this->__soapCall('CloseSurvey', $args);
             return $response;
@@ -380,6 +415,7 @@ class evasys_soap_service extends SoapClient {
      *
      */
     public function send_report(array $args) {
+        $this->lastfault = null;
         try {
             $response = $this->__soapCall('SaveTasks', $args);
             return $response;
@@ -416,6 +452,7 @@ class evasys_soap_service extends SoapClient {
      *
      */
     public function execute_task(int $taskid) {
+        $this->lastfault = null;
         try {
             $response = $this->__soapCall('ExecuteTask', ['TaskId' => $taskid]);
             return $response;

@@ -378,7 +378,6 @@ class evasys_handler {
      */
     public function update_survey(object $data, object $option, int $moodlecourseid) {
         global $DB;
-        $now = time();
         // The ids in the task data are a snapshot from the moment the option was saved.
         // Another task may have replaced survey and course since then, so we use the current ids.
         $record = $DB->get_record(
@@ -386,46 +385,35 @@ class evasys_handler {
             ['id' => $data->evasys_booking_id],
             'id, surveyid, courseidinternal'
         );
-        if (empty($record->surveyid)) {
-            mtrace('EvaSys update_survey: no current survey found for option ' . $option->id . ', nothing to update.');
+        if (empty($record)) {
+            mtrace('EvaSys update_survey: no EvaSys record found for option ' . $option->id . ', nothing to update.');
             return null;
         }
-        $surveyid = (int) $record->surveyid;
-        $data->evasys_surveyid = $record->surveyid;
-        $data->evasys_courseidinternal = $record->courseidinternal;
+        // All calls use the same client, it knows why the last call failed.
         $soap = $this->create_soap_client();
         $helper = new evasys_helper_service();
-        // After a change of the dates, the survey ran in the old evaluation window, not in the new one.
-        if (($data->evasys_oldstarttime ?? $data->evasys_starttime) < $now) {
-            $this->close_survey($surveyid);
-            $report = $this->send_report($surveyid);
-            $execution = $this->execute_task($report->TaskList->SendResultsToInstructorsTask->TaskId);
-            if (!$helper->wait_for_task($soap, $helper, $surveyid)) {
+        // Every step stores its result right away. A retry of the task continues where the last run stopped.
+        if (!empty($record->surveyid)) {
+            $this->remove_survey_for_update($soap, $helper, (int) $record->surveyid, $data, $option);
+            $DB->set_field('bookingextension_evasys', 'surveyid', null, ['id' => $record->id]);
+        }
+        if (!empty($record->courseidinternal)) {
+            $args = $helper->set_args_delete_course((int) $record->courseidinternal);
+            if (!$soap->delete_course($args)) {
+                // EvaSys accepts a second course with the same external id if the main instructor differs.
+                // So we must not create a new course as long as the old one still exists.
                 throw new \moodle_exception(
-                    'Task to send report for update survey did not finish in time. Retrying Survey is not updated so far. Surveyid:
-                    ' . $surveyid . ' Optionid: ' . $option->id
+                    'EvaSys update_survey: course ' . $record->courseidinternal . ' could not be deleted, '
+                    . 'no new course and survey created. Retrying later. Optionid: ' . $option->id
                 );
             }
-        }
-        $argsdelete = $helper->set_args_delete_survey($surveyid);
-        $isdeleted = $soap->delete_survey($argsdelete);
-        if (!$isdeleted) {
-            return;
-        }
-        $args = $helper->set_args_delete_course($data->evasys_courseidinternal);
-        $coursedeleted = $soap->delete_course($args);
-        if (!$coursedeleted) {
-            // EvaSys accepts a second course with the same external id if the main instructor differs.
-            // So we must not create a new course as long as the old one still exists.
-            mtrace(
-                'EvaSys update_survey: course ' . $data->evasys_courseidinternal . ' could not be deleted, '
-                . 'no new course and survey created. Optionid: ' . $option->id
-            );
-            return null;
+            $DB->set_field('bookingextension_evasys', 'courseidinternal', null, ['id' => $record->id]);
         }
         $course = $this->create_course($data, $option, $moodlecourseid);
         if (empty($course)) {
-            return;
+            throw new \moodle_exception(
+                'EvaSys update_survey: the new course could not be created. Retrying later. Optionid: ' . $option->id
+            );
         }
         $argsnewsurvey = $helper->set_args_insert_survey(
             $course->m_nUserId,
@@ -435,7 +423,9 @@ class evasys_handler {
         );
         $survey = $this->save_survey($argsnewsurvey, $data->evasys_booking_id);
         if (empty($survey)) {
-            return $survey;
+            throw new \moodle_exception(
+                'EvaSys update_survey: the new survey could not be created. Retrying later. Optionid: ' . $option->id
+            );
         }
         $this->close_survey($survey->m_nSurveyId);
         $surveyurl = $this->get_surveyurl($data->evasys_booking_id, $survey->m_nSurveyId);
@@ -448,6 +438,85 @@ class evasys_handler {
         ]);
         $event->trigger();
         return $survey;
+    }
+
+    /**
+     * Removes the current survey in EvaSys before it is replaced.
+     *
+     * A survey which already started gets closed and its report is sent first.
+     * A survey EvaSys does not know anymore counts as removed.
+     *
+     * @param object $soap
+     * @param evasys_helper_service $helper
+     * @param int $surveyid
+     * @param object $data
+     * @param object $option
+     *
+     * @return void
+     * @throws \moodle_exception if the survey could not be removed, nothing is deleted then
+     *
+     */
+    private function remove_survey_for_update(
+        object $soap,
+        evasys_helper_service $helper,
+        int $surveyid,
+        object $data,
+        object $option
+    ): void {
+        $ids = 'Surveyid: ' . $surveyid . ' Optionid: ' . $option->id;
+        // After a change of the dates, the survey ran in the old evaluation window, not in the new one.
+        if (($data->evasys_oldstarttime ?? $data->evasys_starttime) < time()) {
+            if (!$soap->close_survey($helper->set_args_close_survey($surveyid))) {
+                if ($soap->is_survey_not_found()) {
+                    mtrace('EvaSys update_survey: survey does not exist in EvaSys anymore, creating a new one. ' . $ids);
+                    return;
+                }
+                throw new \moodle_exception('EvaSys update_survey: survey could not be closed. Retrying later. ' . $ids);
+            }
+            $report = $soap->send_report($helper->set_args_send_report($surveyid));
+            $taskid = $this->get_report_taskid($report);
+            if ($taskid === null) {
+                // Without the report the results of the survey would be lost, so we do not delete it.
+                throw new \moodle_exception(
+                    'EvaSys update_survey: no task to send the report was created, survey is not replaced. Retrying later. '
+                    . $ids
+                );
+            }
+            $soap->execute_task($taskid);
+            if (!$helper->wait_for_task($soap, $helper, $surveyid)) {
+                throw new \moodle_exception(
+                    'Task to send report for update survey did not finish in time. Retrying Survey is not updated so far. '
+                    . $ids
+                );
+            }
+        }
+        if (!$soap->delete_survey($helper->set_args_delete_survey($surveyid))) {
+            if ($soap->is_survey_not_found()) {
+                mtrace('EvaSys update_survey: survey does not exist in EvaSys anymore, creating a new one. ' . $ids);
+                return;
+            }
+            throw new \moodle_exception('EvaSys update_survey: survey could not be deleted. Retrying later. ' . $ids);
+        }
+    }
+
+    /**
+     * Reads the id of the task to send the report from the answer of EvaSys.
+     *
+     * @param mixed $report
+     *
+     * @return int|null null if EvaSys created no task
+     *
+     */
+    private function get_report_taskid($report): ?int {
+        $task = $report->TaskList->SendResultsToInstructorsTask ?? null;
+        // More than one task comes as a list.
+        if (is_array($task)) {
+            $task = reset($task);
+        }
+        if (empty($task->TaskId)) {
+            return null;
+        }
+        return (int) $task->TaskId;
     }
 
     /**
