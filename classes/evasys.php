@@ -244,8 +244,6 @@ class evasys extends bookingextension implements bookingextension_interface {
             )
         );
 
-        set_config('evasyswsdl', 'https://evasys4.qs.univie.ac.at/evasys/services/soapserver-v101.wsdl', 'bookingextension_evasys');
-
         $evasyssettings->add(
             new admin_setting_configcheckbox(
                 'bookingextension_evasys/useevasys',
@@ -261,6 +259,16 @@ class evasys extends bookingextension implements bookingextension_interface {
                 get_string('evasysbaseurl', 'bookingextension_evasys'),
                 get_string('evasysbaseurl_desc', 'bookingextension_evasys'),
                 ''
+            )
+        );
+
+        $evasyssettings->add(
+            new admin_setting_configtext(
+                'bookingextension_evasys/evasyswsdl',
+                get_string('evasyswsdl', 'bookingextension_evasys'),
+                get_string('evasyswsdl_desc', 'bookingextension_evasys'),
+                '',
+                PARAM_URL
             )
         );
 

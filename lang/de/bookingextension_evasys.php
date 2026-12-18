@@ -75,6 +75,8 @@ $string['evasyssurveyurl'] = 'Link zur EvaSys Umfrage';
 $string['evasysuser'] = 'Benutzername';
 $string['evasysuser_desc'] = 'Benutzername für die EvaSys-Verbindung';
 $string['evasyswarning'] = '<div class="alert alert-danger" role="alert">Notiz für Admins: Alle Anforderungen für eine Umfrage sind erfüllt, es wurde aber keine in evasys angelegt. Bitte an Wunderbyte wenden.</div>';
+$string['evasyswsdl'] = 'WSDL-URL für EvaSys-Verbindung';
+$string['evasyswsdl_desc'] = 'URL der EvaSys-SOAP-WSDL, z. B. https://example.org/evasys/services/soapserver-v101.wsdl';
 $string['fieldsvalidation'] = 'Nicht alle Pflichtfelder wurden ausgewählt.';
 $string['includeqrinoptionview'] = 'QR-Code der Evaluation in Buchungsbeschreibung anzeigen';
 $string['includeqrinoptionview_desc'] = 'Zeigt den QR-Code zur EvaSys-Evaluation in der Buchungsbeschreibung an. „Admins, Trainer:innen und gebuchte Benutzer:innen können den Code sehen.“';

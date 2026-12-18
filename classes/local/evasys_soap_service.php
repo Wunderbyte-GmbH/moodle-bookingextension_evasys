@@ -118,7 +118,7 @@ class evasys_soap_service extends SoapClient {
             parent::__construct($this->wsdl, $options);
             $this->set_soap_header();
         } catch (SoapFault $e) {
-            $this->connectionerror = $e->getMessage();
+            $this->connectionerror = $this->format_fault($e);
             debugging('EvaSys SOAP connection failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
         }
     }
@@ -133,6 +133,23 @@ class evasys_soap_service extends SoapClient {
      */
     public function get_last_error(): ?string {
         return $this->connectionerror ?? $this->lasterror;
+    }
+
+    /**
+     * Joins the fault message with the explanation EvaSys sends in the fault details.
+     *
+     * EvaSys sends only a code as message, e.g. "ERR_103", and the text in sDetails.
+     *
+     * @param SoapFault $fault
+     * @return string
+     */
+    private function format_fault(SoapFault $fault): string {
+        $message = $fault->getMessage();
+        $details = trim((string) ($fault->detail->tSoapfault->sDetails ?? ''));
+        if ($details !== '') {
+            $message .= ': ' . $details;
+        }
+        return $message;
     }
 
     /**
@@ -177,7 +194,7 @@ class evasys_soap_service extends SoapClient {
             $response = $this->__soapCall('GetSubunits', []);
             return $response;
         } catch (SoapFault $e) {
-            $this->lasterror = $e->getMessage();
+            $this->lasterror = $this->format_fault($e);
             return null;
         }
     }

@@ -75,6 +75,8 @@ $string['evasyssurveyurl'] = 'EvaSys Survey';
 $string['evasysuser'] = 'Username';
 $string['evasysuser_desc'] = 'Username for the EvaSys connection';
 $string['evasyswarning'] = '<div class="alert alert-danger" role="alert">Note for admins: All requirements for a survey have been met, but none has been created in evasys. Please contact Wunderbyte.</div>';
+$string['evasyswsdl'] = 'WSDL URL for EvaSys connection';
+$string['evasyswsdl_desc'] = 'URL of the EvaSys SOAP WSDL, e.g. https://example.org/evasys/services/soapserver-v101.wsdl';
 $string['fieldsvalidation'] = 'Not all required fields have been selected.';
 $string['includeqrinoptionview'] = 'Show evaluation QR code in booking description';
 $string['includeqrinoptionview_desc'] = 'Displays the QR code for the EvaSys evaluation in the booking option description. Admins, teachers and booked users can see the code.';
