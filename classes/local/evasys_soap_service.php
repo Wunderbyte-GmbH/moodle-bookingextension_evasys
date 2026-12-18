@@ -50,6 +50,20 @@ class evasys_soap_service extends SoapClient {
     private ?SoapFault $lastfault = null;
 
     /**
+     * Why the client could not be created, e.g. the WSDL could not be loaded. Null if it was created.
+     *
+     * @var string|null
+     */
+    private ?string $connectionerror = null;
+
+    /**
+     * Message of the last failed call that is not traced otherwise, e.g. GetSubunits.
+     *
+     * @var string|null
+     */
+    private ?string $lasterror = null;
+
+    /**
      * URL of the Endpoint.
      *
      * @var string
@@ -104,8 +118,21 @@ class evasys_soap_service extends SoapClient {
             parent::__construct($this->wsdl, $options);
             $this->set_soap_header();
         } catch (SoapFault $e) {
+            $this->connectionerror = $e->getMessage();
             debugging('EvaSys SOAP connection failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
         }
+    }
+
+    /**
+     * Gives the reason the connection failed.
+     *
+     * A failed client creation wins over the call error, because every call fails after it
+     * with a message that hides the cause ("Error finding "uri" property").
+     *
+     * @return string|null
+     */
+    public function get_last_error(): ?string {
+        return $this->connectionerror ?? $this->lasterror;
     }
 
     /**
@@ -150,6 +177,7 @@ class evasys_soap_service extends SoapClient {
             $response = $this->__soapCall('GetSubunits', []);
             return $response;
         } catch (SoapFault $e) {
+            $this->lasterror = $e->getMessage();
             return null;
         }
     }

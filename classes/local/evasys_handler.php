@@ -32,6 +32,7 @@ use bookingextension_evasys\local\evasys_helper_service;
 use context_coursecat;
 use context_module;
 use core_course_category;
+use curl;
 use mod_booking\singleton_service;
 use stdClass;
 
@@ -44,6 +45,13 @@ require_once($CFG->dirroot . "/user/profile/lib.php");
  * Class for handling logic of Evasys.
  */
 class evasys_handler {
+    /**
+     * Reason the last connection to EvaSys failed, null if it did not fail.
+     *
+     * @var string|null
+     */
+    private ?string $lasterror = null;
+
     /**
      * Creates the EvaSys SOAP client.
      *
@@ -255,6 +263,9 @@ class evasys_handler {
         $helper = new evasys_helper_service();
         $subunits = $soap->fetch_subunits();
         if (!isset($subunits)) {
+            if ($soap instanceof evasys_soap_service) {
+                $this->lasterror = $soap->get_last_error();
+            }
             return [];
         }
         $list = $subunits->Units;
@@ -265,6 +276,46 @@ class evasys_handler {
             $encodedsubunitoptions[$encodedkey] = $label;
         }
         return $encodedsubunitoptions;
+    }
+
+    /**
+     * Gives the reason the last connection to EvaSys failed.
+     *
+     * @return string|null
+     */
+    public function get_last_error(): ?string {
+        return $this->lasterror;
+    }
+
+    /**
+     * Downloads the WSDL with curl to tell why it cannot be loaded.
+     *
+     * SoapClient only reports "failed to load external entity", curl names the cause,
+     * e.g. an expired or untrusted certificate, a timeout or an unknown host.
+     *
+     * @return string The curl error, or the HTTP status if the download worked.
+     */
+    public function check_wsdl_download(): string {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+
+        $wsdl = (string) get_config('bookingextension_evasys', 'evasyswsdl');
+        if (empty($wsdl)) {
+            return '-';
+        }
+        $curl = new curl();
+        // Moodle's curl does not verify the certificate by default, SoapClient does.
+        $curl->setopt([
+            'CURLOPT_SSL_VERIFYPEER' => true,
+            'CURLOPT_CONNECTTIMEOUT' => 5,
+            'CURLOPT_TIMEOUT' => 10,
+        ]);
+        $curl->get($wsdl);
+        if ($curl->get_errno()) {
+            return (string) $curl->error;
+        }
+        $info = $curl->get_info();
+        return 'HTTP ' . ($info['http_code'] ?? 0);
     }
 
     /**

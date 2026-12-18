@@ -368,6 +368,19 @@ class evasys extends bookingextension implements bookingextension_interface {
                     get_string('evasyssettingswarning', 'bookingextension_evasys')
                 )
             );
+            $details = (object) [
+                'error' => s($evasys->get_last_error() ?? get_string('evasysnoerrormessage', 'bookingextension_evasys')),
+                'wsdl' => s((string) get_config('bookingextension_evasys', 'evasyswsdl')),
+                'endpoint' => s((string) get_config('bookingextension_evasys', 'evasysbaseurl')),
+                'wsdlcheck' => s($evasys->check_wsdl_download()),
+            ];
+            $evasyssettings->add(
+                new admin_setting_description(
+                    'bookingextension_evasys/evasysconnectiondetails',
+                    '',
+                    get_string('evasysconnectiondetails', 'bookingextension_evasys', $details)
+                )
+            );
         } else {
             if (empty($periodoptions)) {
                 $periodoptions = [0 => get_string('nothingtoselect', 'bookingextension_evasys')];
